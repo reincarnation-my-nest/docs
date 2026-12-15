@@ -1,0 +1,74 @@
+---
+title: Модули
+description: Архитектура модулей и управление через ModuleManager.
+---
+
+Вся игровая логика в **@astro-mc/core** строится на изолированных модулях. Каждый модуль отвечает за свою подсистему (экономика, кланы, права, мини-игры) и управляется через единый экземпляр `ModuleManager`.
+
+## Создание модуля
+
+Унаследуйте класс от `BaseModule` и реализуйте обязательные методы метаданных (`getName`, `getDescription`, `getVersion`) и метод инициализации `onEnable`:
+
+```typescript
+import { BaseModule } from "@astro-mc/core";
+
+export class EconomyModule extends BaseModule {
+    public getName(): string {
+        return "Economy";
+    }
+
+    public getDescription(): string {
+        return "Базовая экономика и баланс игроков";
+    }
+
+    public getVersion(): string {
+        return "1.0.0";
+    }
+
+    public onEnable(): void {
+        // Регистрация команд, слушателей событий, форм и задач
+        const commands = this.getManager().getCommandManager();
+        const events = this.getManager().getEventManager();
+        const forms = this.getManager().getFormManager();
+        const tasks = this.getTaskManager();
+
+        events.registerEvents(this);
+    }
+
+    public onDisable(): void {
+        // Очистка ресурсов при выгрузке модуля (опционально)
+    }
+}
+```
+
+## Регистрация и управление (`ModuleManager`)
+
+В точке входа `src/main.ts` создайте `ModuleManager` и зарегистрируйте все модули проекта:
+
+```typescript
+import { ModuleManager } from "@astro-mc/core";
+import { EconomyModule } from "./modules/economy/economy-module";
+
+const manager = new ModuleManager();
+manager.registerModule(new EconomyModule(manager));
+```
+
+### Основные методы `ModuleManager`
+
+| Метод | Описание |
+| :--- | :--- |
+| `registerModule(module)` | Регистрирует модуль и вызывает `module.onEnable()`. Выбросит ошибку, если модуль с таким именем уже загружен. |
+| `unregisterModule(module)` | Вызывает `module.onDisable()` и удаляет модуль из реестра. |
+| `getModule(moduleName)` | Возвращает экземпляр зарегистрированного модуля по имени или `undefined`. |
+| `getCommandManager()` | Возвращает менеджер кастомных команд (`CommandManager`). |
+| `getEventManager()` | Возвращает менеджер декораторов событий (`EventManager`). |
+| `getFormManager()` | Возвращает менеджер UI-форм (`FormManager`). |
+| `getTaskManager()` | Возвращает планировщик тиковых задач (`TaskManager`). |
+
+## Доступ к менеджерам внутри модуля
+
+Внутри любого наследника `BaseModule` доступны вспомогательные геттеры:
+
+- `this.getManager()` — ссылка на корневой `ModuleManager`.
+- `this.getTaskManager()` — быстрый доступ к `TaskManager`.
+- `this.getStorageHelper()` — доступ к `StorageHelper`.

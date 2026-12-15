@@ -1,0 +1,120 @@
+---
+title: Команды
+description: Регистрация нативных кастомных команд.
+---
+
+Фреймворк оборачивает нативный реестр `customCommandRegistry` из `@minecraft/server` в объектно-ориентированную систему классов с поддержкой обязательных и опциональных параметров, перечислений (Enum) и алиасов.
+
+## Команды для игроков (`PlayerCommand`)
+
+Для команд, которые могут вызывать только игроки (консоль и командные блоки автоматически отклоняются), наследуйтесь от `PlayerCommand` и реализуйте `executePlayer`:
+
+```typescript
+import { Player } from "@minecraft/server";
+import { ParamType, PermissionLevel, PlayerCommand } from "@astro-mc/core";
+
+export class PayCommand extends PlayerCommand {
+    constructor() {
+        super();
+        this.addMandatory("target", ParamType.PlayerSelector);
+        this.addMandatory("amount", ParamType.Integer);
+        this.addOptional("comment", ParamType.String);
+    }
+
+    public getName(): string {
+        return "astro:pay";
+    }
+
+    public getDescription(): string {
+        return "Перевести валюту другому игроку";
+    }
+
+    public getAliases(): string[] {
+        return ["astro:transfer"];
+    }
+
+    public getPermissionLevel(): PermissionLevel {
+        return PermissionLevel.Any;
+    }
+
+    public executePlayer(player: Player, args: any[]): void {
+        const [targets, amount, comment] = args as [Player[], number, string | undefined];
+        const recipient = targets[0];
+
+        if (!recipient) {
+            player.sendMessage("§cИгрок не найден.");
+            return;
+        }
+
+        player.sendMessage(`§aПереведено §f${amount} §aигроку §f${recipient.name}`);
+    }
+}
+```
+
+## Универсальные команды (`BaseCommand`)
+
+Если команду должны выполнять и игроки, и консоль сервера / командные блоки, наследуйтесь напрямую от `BaseCommand` и реализуйте `execute(origin, args)`:
+
+```typescript
+import { CustomCommandOrigin } from "@minecraft/server";
+import { BaseCommand, PermissionLevel } from "@astro-mc/core";
+
+export class ServerInfoCommand extends BaseCommand {
+    public getName(): string {
+        return "astro:info";
+    }
+
+    public getDescription(): string {
+        return "Показать информацию о сервере";
+    }
+
+    public getPermissionLevel(): PermissionLevel {
+        return PermissionLevel.GameDirectors;
+    }
+
+    public execute(origin: CustomCommandOrigin, args: any[]): void {
+        console.log("[ServerInfo] Executed by:", origin.sourceType);
+    }
+}
+```
+
+## Параметры и Enum
+
+В конструкторе команды доступны цепочечные методы для объявления аргументов (все обязательные параметры должны идти строго перед опциональными):
+
+- `this.addMandatory(name, type)` — обязательный аргумент (`ParamType.String`, `ParamType.Integer`, `ParamType.Float`, `ParamType.Boolean`, `ParamType.PlayerSelector`, `ParamType.EntitySelector`, `ParamType.Location` и др.).
+- `this.addOptional(name, type)` — необязательный аргумент.
+- `this.addMandatoryEnum(name, ["add", "remove", "set"])` — обязательный выбор из фиксированного списка строк с автоподсказкой в чате.
+- `this.addOptionalEnum(name, ["all", "online"])` — опциональный выбор из списка строк.
+
+```typescript
+constructor() {
+    super();
+    this.addMandatoryEnum("action", ["give", "take", "reset"]);
+    this.addMandatory("player", ParamType.String);
+    this.addOptional("amount", ParamType.Integer);
+}
+```
+
+## Валидация через `CommandError`
+
+Выбросите исключение `CommandError` в любом месте выполнения команды — `CommandManager` перехватит его, отправит красивое сообщение игроку и безопасно прервёт выполнение:
+
+```typescript
+import { CommandError, PlayerCommand } from "@astro-mc/core";
+
+// Внутри executePlayer:
+if (amount <= 0) {
+    throw new CommandError("§cСумма перевода должна быть больше нуля.");
+}
+```
+
+## Регистрация команды
+
+Команды регистрируются строго внутри `onEnable()` вашего модуля (до завершения события `system.beforeEvents.startup`):
+
+```typescript
+public onEnable(): void {
+    this.getManager().getCommandManager().registerCommand(new PayCommand());
+}
+```

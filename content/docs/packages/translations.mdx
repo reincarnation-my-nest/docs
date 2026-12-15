@@ -1,0 +1,92 @@
+---
+title: Переводы и локализация
+description: Мультиязычная система сообщений для модулей.
+---
+
+Система локализации [`translation-system`](https://github.com/reincarnation-my-nest/translation-system) построена вокруг статического реестра `Translator` и перечисления языков `LocaleType`. Каждый модуль регистрирует собственные словари переводов по ключу языка и получает готовые строки с подстановкой параметров `{0}`, `{1}` и т.д.
+
+## Установка и требования
+
+- Для работы требуется установленное ядро модульной системы (`BaseModule`).
+- Склонируйте или установите пакет из репозитория [`reincarnation-my-nest/translation-system`](https://github.com/reincarnation-my-nest/translation-system).
+- Для импорта JSON-словарей включите в `tsconfig.json` опцию:
+
+```json
+{
+    "compilerOptions": {
+        "resolveJsonModule": true
+    }
+}
+```
+
+## Поддерживаемые языки (`LocaleType`)
+
+```typescript
+export enum LocaleType {
+    RU = "ru",
+    EN = "en"
+}
+```
+
+## Создание и регистрация словарей
+
+### 1. Создайте файлы локализации (например, `locales/ru.ts` и `locales/en.ts`)
+
+```typescript
+// locales/ru.ts
+export default {
+    "pay.success": "§aВы перевели §f{0} §aигроку §f{1}",
+    "pay.notEnough": "§cНедостаточно средств на балансе!"
+};
+```
+
+```typescript
+// locales/en.ts
+export default {
+    "pay.success": "§aYou transferred §f{0} §ato §f{1}",
+    "pay.notEnough": "§cInsufficient funds!"
+};
+```
+
+### 2. Зарегистрируйте словари в `onEnable()` модуля
+
+```typescript
+import { BaseModule } from "@astro-mc/core";
+import { LocaleType, Translator } from "../translation-system/translator";
+import ruLocale from "./locales/ru";
+import enLocale from "./locales/en";
+
+export class EconomyModule extends BaseModule {
+    public getName(): string {
+        return "Economy";
+    }
+
+    public getDescription(): string {
+        return "Экономика сервера";
+    }
+
+    public getVersion(): string {
+        return "1.0.0";
+    }
+
+    public onEnable(): void {
+        Translator.registerLocale(this.getName(), LocaleType.RU, ruLocale);
+        Translator.registerLocale(this.getName(), LocaleType.EN, enLocale);
+    }
+}
+```
+
+## Получение переводов (`Translator.get`)
+
+Вызовите `Translator.get(module, locale, key, args?)`, передав экземпляр модуля (`this`), выбранный язык, ключ фразы и массив аргументов для замены плейсхолдеров `{0}`, `{1}`:
+
+```typescript
+const msg = Translator.get(this, LocaleType.RU, "pay.success", [1500, "Steve"]);
+player.sendMessage(msg);
+// Вывод: §aВы перевели §f1500 §aигроку §fSteve
+```
+
+### Поведение при отсутствии ключа или словаря
+
+- Если словарь для указанного модуля и языка не зарегистрирован, метод вернёт диагностическую строку: `§c[Missing Translation File: economy_ru.json]§r`.
+- Если в словаре не найден конкретный ключ, вернётся: `§c[Missing Key: pay.success in economy_ru]§r`.

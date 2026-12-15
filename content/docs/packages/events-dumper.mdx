@@ -1,0 +1,42 @@
+---
+title: Events Dumper
+description: Генерация типизированных обёрток событий и перечисления MCEvents из установленной версии @minecraft/server.
+---
+
+Утилита [`@astro-mc/events-dumper`](https://github.com/reincarnation-my-nest/events-dumper) разбирает определения типов `index.d.ts` вашего установленного пакета `@minecraft/server` с помощью компиляторного AST-анализатора TypeScript и автоматически создаёт файл с классами-обёртками и перечислением `MCEvents`.
+
+## Когда это нужно
+
+Встроенные обёртки внутри `@astro-mc/core` рассчитаны на целевую версию бета-API. Если вы обновили `@minecraft/server` в своём аддоне или перешли на другую ветку API, запустите генератор, чтобы синхронизировать список событий и их поля с вашей версией игры.
+
+## Запуск из терминала
+
+Выполните команду в корне вашего Behavior Pack (там, где находится папка `node_modules/@minecraft/server`):
+
+```bash
+npx @astro-mc/events-dumper
+```
+
+По умолчанию сгенерированный код сохраняется по пути `./src/modular-system/events/generated-events.ts`. При необходимости укажите свой путь первым аргументом:
+
+```bash
+npx @astro-mc/events-dumper ./src/events/custom-events.ts
+```
+
+## Интеграция в `package.json`
+
+Чтобы обновлять события одной короткой командой после апдейта зависимостей, добавьте скрипт в `package.json`:
+
+```json
+{
+    "scripts": {
+        "dump:events": "npx @astro-mc/events-dumper ./src/modular-system/events/generated-events.ts"
+    }
+}
+```
+
+## Что формируется на выходе
+
+- **Перечисление `MCEvents`** — содержит актуальные имена всех публичных сигналов из `WorldBeforeEvents` и `WorldAfterEvents` для работы с декоратором `@EventHandler`.
+- **Типизированные классы `Custom...Event`** — обёртки для каждого события со всеми унаследованными полями (например, от базовых классов блока, сущности или предмета), геттерами `get...()`, сеттерами `set...()` и ссылкой `original` на исходный объект Mojang.
+- **Словарь `Wrappers`** — реестр всех классов для динамического сопоставления в рантайме внутри `EventManager`.

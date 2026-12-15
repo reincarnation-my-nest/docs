@@ -1,13 +1,104 @@
 ---
-title: Hello World
-description: Your first document
+title: Начало работы
+description: Установка фреймворка @astro-mc/core, настройка окружения и сборка аддона для Minecraft Bedrock.
 ---
 
-Welcome to the docs! You can start writing documents in `/content/docs`.
+# Начало работы
 
-## What is Next?
+**@astro-mc/core** — модульный TypeScript-фреймворк для разработки серверных аддонов на **Minecraft Bedrock Script API** (`@minecraft/server`).
 
-<Cards>
-  <Card title="Learn more about Next.js" href="https://nextjs.org/docs" />
-  <Card title="Learn more about Fumadocs" href="https://fumadocs.dev" />
-</Cards>
+## Требования
+
+- **Node.js** версии `20.0.0` или выше
+- **Minecraft Bedrock** / **Bedrock Dedicated Server (BDS)** с включённым экспериментом **Beta APIs**
+
+## Установка
+
+Установите ядро фреймворка и зависимости Script API в корень вашего Behavior Pack:
+
+```bash
+npm install @astro-mc/core
+npm install -D @minecraft/server@beta @minecraft/server-ui@beta esbuild typescript
+```
+
+## Настройка аддона
+
+### 1. Конфигурация `manifest.json`
+
+Подключите модули `@minecraft/server` и `@minecraft/server-ui` в массив `dependencies` вашего манифеста:
+
+```json
+{
+    "format_version": 2,
+    "header": {
+        "name": "My Server Addon",
+        "description": "Powered by @astro-mc/core",
+        "uuid": "8a3e7c1d-4b9f-4e6a-9c2d-3b5f7e9a1c2d",
+        "version":,
+        "min_engine_version": [1, 26, 50]
+    },
+    "modules": [
+        {
+            "type": "script",
+            "language": "javascript",
+            "uuid": "2c4b6d8e-0f1a-3b5c-7d9e-1f3a5b7c9d1e",
+            "version":,
+            "entry": "scripts/main.js"
+        }
+    ],
+    "dependencies": [
+        {
+            "module_name": "@minecraft/server",
+            "version": "beta"
+        },
+        {
+            "module_name": "@minecraft/server-ui",
+            "version": "beta"
+        }
+    ]
+}
+```
+
+### 2. Конфигурация `tsconfig.json`
+
+Для корректной работы декоратора `@EventHandler` обязательно включите опцию `experimentalDecorators`:
+
+```json
+{
+    "compilerOptions": {
+        "target": "ES2022",
+        "module": "ES2022",
+        "moduleResolution": "bundler",
+        "experimentalDecorators": true,
+        "strict": true,
+        "esModuleInterop": true,
+        "skipLibCheck": true
+    },
+    "include": ["src/**/*"]
+}
+```
+
+### 3. Сборка через `esbuild`
+
+Движок QuickJS внутри Minecraft Bedrock не умеет разрешать зависимости из папки `node_modules` напрямую. Добавьте скрипт сборки в `package.json`, чтобы упаковать код аддона и `@astro-mc/core` в единый файл `scripts/main.js`:
+
+```json
+{
+    "scripts": {
+        "build": "esbuild src/main.ts --bundle --format=esm --outfile=scripts/main.js --external:@minecraft/server --external:@minecraft/server-ui --external:@minecraft/server-net",
+        "watch": "npm run build -- --watch"
+    }
+}
+```
+
+## Точка входа (`src/main.ts`)
+
+Создайте экземпляр `ModuleManager` в главном файле и зарегистрируйте свои модули:
+
+```typescript
+import { ModuleManager } from "@astro-mc/core";
+import { ExampleModule } from "./modules/example/example-module";
+
+const manager = new ModuleManager();
+manager.registerModule(new ExampleModule(manager));
+```

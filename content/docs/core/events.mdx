@@ -1,0 +1,87 @@
+---
+title: События
+description: Подписка на события мира через декоратор @EventHandler.
+---
+
+В **@astro-mc/core** вместо ручной подписки через `world.afterEvents` и `world.beforeEvents` используется декларативный декоратор `@EventHandler` и строго типизированные классы-обёртки (`Custom...Event`), сгенерированные из `@minecraft/server`.
+
+## Декоратор `@EventHandler`
+
+Передайте в декоратор объект с фазой выполнения (`EventTiming.BEFORE` или `EventTiming.AFTER`) и названием события из перечисления `MCEvents`:
+
+```typescript
+import {
+    BaseModule,
+    CustomPlayerBreakBlockBeforeEvent,
+    CustomPlayerJoinAfterEvent,
+    EventHandler,
+    EventTiming,
+    MCEvents
+} from "@astro-mc/core";
+
+export class ProtectionModule extends BaseModule {
+    public getName(): string {
+        return "Protection";
+    }
+
+    public getDescription(): string {
+        return "Защита мира и приветствие игроков";
+    }
+
+    public getVersion(): string {
+        return "1.0.0";
+    }
+
+    public onEnable(): void {
+        // Обязательно регистрируем слушатели текущего класса
+        this.getManager().getEventManager().registerEvents(this);
+    }
+
+    @EventHandler({ timing: EventTiming.BEFORE, event: MCEvents.PlayerBreakBlock })
+    public onBlockBreak(event: CustomPlayerBreakBlockBeforeEvent): void {
+        const player = event.getPlayer();
+        if (!player.isOp()) {
+            event.setCancel(true);
+            player.sendMessage("§cВы не можете ломать блоки здесь.");
+        }
+    }
+
+    @EventHandler({ timing: EventTiming.AFTER, event: MCEvents.PlayerJoin })
+    public onPlayerJoin(event: CustomPlayerJoinAfterEvent): void {
+        console.log(`[Join] Игрок ${event.getPlayerName()} зашёл на сервер`);
+    }
+}
+```
+
+## Фазы событий (`EventTiming`)
+
+- `EventTiming.BEFORE` — срабатывает **до** выполнения действия в игре. Позволяет отменить событие через `event.setCancel(true)` или изменить его параметры до применения.
+- `EventTiming.AFTER` — срабатывает **после** того, как событие произошло в мире.
+
+## Отдельные классы-слушатели
+
+Вы можете выносить обработчики событий из основного класса модуля в отдельные сервисы или листенеры — достаточно передать экземпляр такого класса в `registerEvents()`:
+
+```typescript
+const eventManager = this.getManager().getEventManager();
+eventManager.registerEvents(new CombatListener());
+eventManager.registerEvents(new ChatListener());
+```
+
+## Работа с обёртками (`Custom...Event`)
+
+Каждое событие оборачивается в соответствующий класс (`CustomPlayerBreakBlockBeforeEvent`, `CustomEntityHurtBeforeEvent` и др.) с удобными геттерами и сеттерами:
+
+- `event.getPlayer()`, `event.getBlock()`, `event.getDamage()` — типизированные геттеры полей.
+- `event.setCancel(true)`, `event.setDamage(0)` — изменение доступных полей события.
+- `event.original` — прямой доступ к исходному нативному объекту события Mojang при необходимости.
+
+## Смена версии `@minecraft/server`
+
+Встроенные обёртки событий сгенерированы под целевую бета-версию API ядра. Если вы самостоятельно обновляете или меняете версию `@minecraft/server` в своём проекте (что не рекомендуется в продакшене без предварительного тестирования), перегенерируйте классы событий и перечисление `MCEvents` под установленную у вас версию с помощью утилиты [`@astro-mc/events-dumper`](https://github.com/reincarnation-my-nest/events-dumper):
+
+```bash
+npx @astro-mc/events-dumper
+```
+
+Подробнее о настройке и параметрах генератора читайте в разделе **Пакеты → Events Dumper**.

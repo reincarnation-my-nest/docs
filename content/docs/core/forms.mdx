@@ -1,0 +1,89 @@
+---
+title: UI-формы
+description: Потокобезопасные обёртки ActionForm и ModalForm.
+---
+
+Модуль форм оборачивает `@minecraft/server-ui` в изолированные классы `ActionForm` и `ModalForm`. Каждый вызов `send()` создаёт собственный контекст, благодаря чему одновременное открытие одной формы разными игроками никогда не перемешивает кнопки и данные. Если игрок в момент вызова находится в чате или инвентаре (`UserBusy`), форма автоматически повторит попытку открытия.
+
+## Форма с кнопками (`ActionForm`)
+
+Унаследуйте класс от `ActionForm`, задайте уникальный идентификатор `getId()` и соберите интерфейс внутри `build(player, ...args)`:
+
+```typescript
+import { Player } from "@minecraft/server";
+import { ActionForm } from "@astro-mc/core";
+
+export class MenuForm extends ActionForm {
+    public getId(): string {
+        return "main_menu";
+    }
+
+    protected build(player: Player): void {
+        this.setTitle("§lГлавное меню");
+        this.setBody(`Привет, §e${player.name}§r! Выберите раздел:`);
+
+        this.addButton("Магазин", "textures/items/emerald", (p) => {
+            p.sendMessage("§aОткрываем магазин...");
+        });
+
+        this.addButton("Профиль", "textures/items/book_writable", (p) => {
+            p.sendMessage(`§bВаш ник: ${p.name}`);
+        });
+    }
+}
+```
+
+## Модальная форма с вводом (`ModalForm`)
+
+Для форм с текстовыми полями, слайдерами, переключателями и выпадающими списками используйте `ModalForm`:
+
+```typescript
+import { Player } from "@minecraft/server";
+import { ModalForm } from "@astro-mc/core";
+
+export class TransferModalForm extends ModalForm {
+    public getId(): string {
+        return "transfer_modal";
+    }
+
+    protected build(player: Player, onlineNames: string[]): void {
+        this.setTitle("Перевод средств");
+        this.addDropdown("Получатель", onlineNames, 0);
+        this.addTextField("Сумма", "Введите число...", "100");
+        this.addToggle("Отправить уведомление", true);
+    }
+
+    protected onSubmit(
+        player: Player,
+        values: (string | number | boolean)[],
+        onlineNames: string[]
+    ): void {
+        const [targetIndex, rawAmount, notify] = values as [number, string, boolean];
+        const recipientName = onlineNames[targetIndex];
+
+        player.sendMessage(`§aПеревод ${rawAmount} для ${recipientName} (уведомление: ${notify})`);
+    }
+}
+```
+
+### Доступные элементы `ModalForm`
+
+- `this.addTextField(label, placeholder, defaultValue?)` — однострочное текстовое поле.
+- `this.addDropdown(label, options, defaultValueIndex?)` — выпадающий список (в `values` приходит индекс выбранного элемента `number`).
+- `this.addSlider(label, min, max, step, defaultValue?)` — числовой ползунок (в `values` приходит `number`).
+- `this.addToggle(label, defaultValue?)` — переключатель (в `values` приходит `boolean`).
+
+## Регистрация и открытие (`FormManager`)
+
+Зарегистрируйте формы в `onEnable()` вашего модуля и открывайте их по строковому ID из любой точки кода с передачей произвольных аргументов:
+
+```typescript
+// В onEnable() модуля:
+const formManager = this.getManager().getFormManager();
+formManager.registerForm(new MenuForm());
+formManager.registerForm(new TransferModalForm());
+
+// Открытие формы игроку:
+formManager.openForm(player, "main_menu");
+formManager.openForm(player, "transfer_modal", ["Steve", "Alex"]);
+```

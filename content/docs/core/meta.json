@@ -1,0 +1,12 @@
+{
+    "title": "Ядро",
+    "defaultOpen": true,
+    "pages": [
+        "modules",
+        "commands",
+        "events",
+        "forms",
+        "tasks",
+        "inventory"
+    ]
+}

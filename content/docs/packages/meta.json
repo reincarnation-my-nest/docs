@@ -1,0 +1,9 @@
+{
+    "title": "Пакеты",
+    "defaultOpen": true,
+    "pages": [
+        "storage",
+        "translations",
+        "events-dumper"
+    ]
+}

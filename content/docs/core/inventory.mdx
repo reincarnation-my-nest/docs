@@ -1,0 +1,43 @@
+---
+title: Инвентарь
+description: Утилита InventoryHelper для более удобного управления инвентарем.
+---
+
+`InventoryHelper` инкапсулирует работу с `EntityInventoryComponent` и `EntityEquippableComponent`.
+
+## Основные операции с предметами
+
+```typescript
+import { ItemStack, Player } from "@minecraft/server";
+import { InventoryHelper } from "@astro-mc/core";
+
+// 1. Подсчёт общего количества предметов по всем слотам
+const diamonds = InventoryHelper.count(player, "minecraft:diamond");
+
+// 2. Проверка наличия нужного количества
+if (InventoryHelper.has(player, "minecraft:diamond", 10)) {
+    // 3. Атомарное списание предметов (вернёт true, если списано успешно)
+    InventoryHelper.remove(player, "minecraft:diamond", 10);
+    player.sendMessage("§aСписано 10 алмазов!");
+}
+
+// 4. Изъятие всех предметов указанного типа (возвращает количество забранных штук)
+const soldCount = InventoryHelper.removeAll(player, "minecraft:coal");
+
+// 5. Выдача предмета (если инвентарь полон — выбросит остаток под ноги игроку)
+InventoryHelper.give(player, new ItemStack("minecraft:emerald", 5));
+InventoryHelper.give(player, "minecraft:golden_apple", 2, true);
+```
+
+## Работа с руками и слотами
+
+| Метод | Описание |
+| :--- | :--- |
+| `getContainer(player)` | Возвращает нативный `Container` инвентаря игрока. |
+| `getItems(player)` | Возвращает массив непустых слотов `{ slot, item }[]`. |
+| `getMainHand(player)` | Возвращает `ItemStack` в основной руке игрока или `undefined`. |
+| `setMainHand(player, item)` | Устанавливает предмет в основную руку. |
+| `getOffHand(player)` | Возвращает `ItemStack` во второй руке или `undefined`. |
+| `setOffHand(player, item)` | Устанавливает предмет во вторую руку. |
+| `getFreeSlots(player)` | Возвращает количество свободных слотов в инвентаре. |
+| `clear(player)` | Полностью очищает инвентарь игрока. |

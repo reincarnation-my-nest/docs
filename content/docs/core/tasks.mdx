@@ -1,0 +1,52 @@
+---
+title: Планировщик задач
+description: Выполнение отложенных и повторяющихся задач через TaskManager.
+---
+
+`TaskManager` предоставляет единый тиковый цикл для выполнения отложенных (`TaskType.Delayed`) и повторяющихся (`TaskType.Repeating`) задач без необходимости вручную управлять `system.runInterval`.
+
+## Создание задачи (`Task`)
+
+Унаследуйте класс от `Task`, укажите тип задачи в `getType()`, интервал в тиках в `getTimeout()` (`20 тиков = 1 секунда`) и логику в методе `execute()`:
+
+```typescript
+import { world } from "@minecraft/server";
+import { Task, TaskType } from "@astro-mc/core";
+
+export class BroadcastTask extends Task {
+    public getType(): TaskType {
+        return TaskType.Repeating;
+    }
+
+    public getTimeout(): number {
+        return 20 * 60; // Каждые 60 секунд
+    }
+
+    public execute(): void {
+        world.sendMessage("§6[Сервер] §fНе забывайте сохранять ресурсы на базе!");
+    }
+}
+```
+
+## Типы задач (`TaskType`)
+
+- `TaskType.Delayed` — выполняется **один раз** через заданное количество тиков (`getTimeout()`), после чего автоматически завершается и удаляется из `TaskManager`.
+- `TaskType.Repeating` — выполняется циклически каждые `getTimeout()` тиков до тех пор, пока не будет вызван `this.shutdown()` или `taskManager.unregisterTask(id)`.
+
+## Регистрация и остановка
+
+Получите `TaskManager` через `this.getTaskManager()` внутри модуля и зарегистрируйте экземпляр задачи:
+
+```typescript
+public onEnable(): void {
+    const taskManager = this.getTaskManager();
+    const broadcast = new BroadcastTask(taskManager);
+
+    taskManager.registerTask(broadcast);
+}
+```
+
+### Остановка задачи
+
+- Вызовите `this.shutdown()` внутри метода `execute()`, чтобы остановить текущую повторяющуюся задачу.
+- Либо вызовите `taskManager.unregisterTask(task.getTaskId())` извне.

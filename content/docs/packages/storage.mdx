@@ -1,0 +1,119 @@
+---
+title: Хранение данных
+description: Долгосрочное хранение данных через @astro-mc/storage-helper, кэширование в памяти и SQLite-сервер @astro-mc/storage-server.
+---
+
+Система хранения разделена на два независимых пакета:
+
+- **[`@astro-mc/storage-helper`](https://github.com/reincarnation-my-nest/storage-system)** — клиентская обёртка для аддона с поддержкой драйверов и синхронным кэшем в оперативной памяти.
+- **[`@astro-mc/storage-server`](https://github.com/reincarnation-my-nest/storage-server)** — лёгкий автономный HTTP-сервер на Node.js и встроенном SQLite без установки громоздких СУБД.
+
+## Установка клиентского пакета
+
+```bash
+npm install @astro-mc/storage-helper
+```
+
+## Выбор и настройка драйвера
+
+Перед началом работы с таблицами (в точке входа `src/main.ts`) инициализируйте один из драйверов через `StorageHelper.setDriver()`.
+
+### Вариант 1: Удалённый SQLite-сервер (`RemoteHttpDriver`)
+
+Рекомендуемый вариант для **Bedrock Dedicated Server (BDS)** — снимает ограничение в 32 КБ на запись и хранит данные во внешней базе SQLite.
+
+1. Разрешите модуль `@minecraft/server-net` в `manifest.json` вашего аддона и в файле `config/default/permissions.json` вашего BDS:
+
+```json
+{
+    "allowed_modules": [
+        "@minecraft/server",
+        "@minecraft/server-ui",
+        "@minecraft/server-admin",
+        "@minecraft/server-net"
+    ]
+}
+```
+
+2. Запустите сервер хранения данных на хосте (при первом старте он автоматически создаст `config.json` со случайным секретным токеном и файл базы `./data/astro.db`):
+
+```bash
+npx @astro-mc/storage-server
+```
+
+3. Подключите драйвер в `src/main.ts`, указав сгенерированный `secret` из `config.json`:
+
+```typescript
+import { RemoteHttpDriver, StorageHelper } from "@astro-mc/storage-helper";
+
+StorageHelper.setDriver(new RemoteHttpDriver({
+    url: "http://127.0.0.1:3000",
+    secret: "ваш_секретный_токен_из_config_json"
+}));
+```
+
+### Вариант 2: Локальные свойства мира (`DynamicPropertyDriver`)
+
+Подходит для одиночной игры или небольших миров без внешнего сервера. Драйвер автоматически сжимает JSON алгоритмом **LZW** и разбивает данные на чанки по 16 000 символов, обходя стандартный лимит Mojang в 32 КБ:
+
+```typescript
+import { DynamicPropertyDriver, StorageHelper } from "@astro-mc/storage-helper";
+
+StorageHelper.setDriver(new DynamicPropertyDriver());
+```
+
+## Прямая работа с таблицами (`StorageTable<T>`)
+
+Используйте `StorageHelper.getTable<T>(name)` для прямых асинхронных запросов к активному драйверу:
+
+```typescript
+import { StorageHelper } from "@astro-mc/storage-helper";
+
+interface PlayerProfile {
+    balance: number;
+    rank: string;
+}
+
+const profiles = StorageHelper.getTable<PlayerProfile>("profiles");
+
+await profiles.set("Steve", { balance: 1500, rank: "vip" });
+const data = await profiles.get("Steve");
+const exists = await profiles.has("Steve");
+await profiles.delete("Steve");
+```
+
+## Кэшируемые таблицы (`CachedStorageTable<T>`)
+
+Для данных, которые читаются в игровом цикле (баланс, права, статистика), используйте `StorageHelper.getCachedTable<T>(name)`. Паттерн **Write-Through Cache** позволяет читать данные синхронно за `0ms` из оперативной памяти, а запись автоматически уходит в драйвер в фоне:
+
+```typescript
+import { StorageHelper } from "@astro-mc/storage-helper";
+
+const economy = StorageHelper.getCachedTable<number>("economy");
+
+// 1. При входе игрока (PlayerJoin) один раз подгружаем данные в память
+await economy.load(player.name);
+
+// 2. В любом месте игры читаем синхронно без await
+const balance = economy.get(player.name) ?? 0;
+
+// 3. Обновляет память мгновенно и сохраняет на диск в фоне
+economy.set(player.name, balance + 250);
+
+// 4. При выходе игрока (PlayerLeave) очищаем память
+economy.unload(player.name);
+```
+
+### Методы `CachedStorageTable<T>`
+
+| Метод | Описание |
+| :--- | :--- |
+| `load(key)` | Асинхронно загружает запись из драйвера в кэш. |
+| `loadAll()` | Загружает все ключи таблицы в оперативную память. |
+| `get(key)` | Синхронно возвращает значение из кэша (`T \| undefined`). |
+| `has(key)` | Синхронно проверяет наличие ключа в кэше. |
+| `getAll()` | Возвращает копию всего кэша в виде `Map<string, T>`. |
+| `set(key, value)` | Синхронно обновляет кэш и отправляет запись в драйвер. |
+| `delete(key)` | Удаляет ключ из кэша и из драйвера. |
+| `unload(key)` | Удаляет ключ только из оперативной памяти (не затрагивая базу). |
+| `clearCache()` | Полностью очищает кэш в памяти. |
