@@ -1,15 +1,19 @@
 ---
 title: Переводы и локализация
-description: Мультиязычная система сообщений для модулей.
+description: Система сообщений для модулей через @astro-mc/translations.
 ---
 
-Система локализации [`translation-system`](https://github.com/reincarnation-my-nest/translation-system) построена вокруг статического реестра `Translator` и перечисления языков `LocaleType`. Каждый модуль регистрирует собственные словари переводов по ключу языка и получает готовые строки с подстановкой параметров `{0}`, `{1}` и т.д.
+Система локализации [`@astro-mc/translations`](https://github.com/reincarnation-my-nest/translation-system) построена вокруг статического реестра `Translator` и перечисления языков `LocaleType`. Каждый модуль регистрирует собственные словари переводов по ключу языка и получает готовые строки с подстановкой параметров `{0}`, `{1}` и т.д.
 
 ## Установка и требования
 
-- Для работы требуется установленное ядро модульной системы (`BaseModule`).
-- Склонируйте или установите пакет из репозитория [`reincarnation-my-nest/translation-system`](https://github.com/reincarnation-my-nest/translation-system).
-- Для импорта JSON-словарей включите в `tsconfig.json` опцию:
+Установите пакет локализации в корень вашего Behavior Pack (требуется установленный `@astro-mc/core`):
+
+```bash
+npm install @astro-mc/translations
+```
+
+Для импорта JSON-словарей включите в `tsconfig.json` опцию:
 
 ```json
 {
@@ -52,7 +56,7 @@ export default {
 
 ```typescript
 import { BaseModule } from "@astro-mc/core";
-import { LocaleType, Translator } from "../translation-system/translator";
+import { LocaleType, Translator } from "@astro-mc/translations";
 import ruLocale from "./locales/ru";
 import enLocale from "./locales/en";
 

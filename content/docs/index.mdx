@@ -1,6 +1,6 @@
 ---
 title: Начало работы
-description: Установка фреймворка @astro-mc/core, настройка окружения и сборка аддона для Minecraft Bedrock.
+description: Установка фреймворка @astro-mc/core, настройка окружения и сборка.
 ---
 
 # Начало работы
@@ -35,7 +35,7 @@ npm install -D @minecraft/server@beta @minecraft/server-ui@beta esbuild typescri
         "description": "Powered by @astro-mc/core",
         "uuid": "8a3e7c1d-4b9f-4e6a-9c2d-3b5f7e9a1c2d",
         "version":,
-        "min_engine_version": [1, 26, 50]
+        "min_engine_version": [1, 26, 60]
     },
     "modules": [
         {
@@ -61,7 +61,7 @@ npm install -D @minecraft/server@beta @minecraft/server-ui@beta esbuild typescri
 
 ### 2. Конфигурация `tsconfig.json`
 
-Для корректной работы декоратора `@EventHandler` обязательно включите опцию `experimentalDecorators`:
+Для корректной работы декоратора `@EventHandler` обязательно включите опции `experimentalDecorators` и `useDefineForClassFields: false`:
 
 ```json
 {
@@ -70,6 +70,7 @@ npm install -D @minecraft/server@beta @minecraft/server-ui@beta esbuild typescri
         "module": "ES2022",
         "moduleResolution": "bundler",
         "experimentalDecorators": true,
+        "useDefineForClassFields": false,
         "strict": true,
         "esModuleInterop": true,
         "skipLibCheck": true
@@ -78,18 +79,61 @@ npm install -D @minecraft/server@beta @minecraft/server-ui@beta esbuild typescri
 }
 ```
 
-### 3. Сборка через `esbuild`
+### 3. Сборка через `esbuild` (`build.mjs`)
 
-Движок QuickJS внутри Minecraft Bedrock не умеет разрешать зависимости из папки `node_modules` напрямую. Добавьте скрипт сборки в `package.json`, чтобы упаковать код аддона и `@astro-mc/core` в единый файл `scripts/main.js`:
+Движок QuickJS внутри Minecraft Bedrock не умеет разрешать зависимости из папки `node_modules` напрямую. Кроме того, при использовании `@astro-mc/storage-helper` в одиночной игре или на клиенте (без сервера BDS) модуль `@minecraft/server-net` недоступен.
+
+Создайте файл **`build.mjs`** в корне проекта, чтобы упаковать код в единый бандл `scripts/main.js` и подставить безопасную заглушку для `@minecraft/server-net` (если вы не используете `RemoteHttpDriver`):
+
+```javascript
+import * as esbuild from "esbuild";
+
+const isWatch = process.argv.includes("--watch");
+
+const ctx = await esbuild.context({
+    entryPoints: ["src/main.ts"],
+    bundle: true,
+    format: "esm",
+    outfile: "scripts/main.js",
+    external: ["@minecraft/server", "@minecraft/server-ui"],
+    plugins: [
+        {
+            name: "stub-server-net",
+            setup(build) {
+                build.onResolve({ filter: /^@minecraft\/server-net\$/ }, (args) => ({
+                    path: args.path,
+                    namespace: "stub-net",
+                }));
+                build.onLoad({ filter: /.*/, namespace: "stub-net" }, () => ({
+                    contents: "export const http = {}; export class HttpHeader {} export class HttpRequest {} export const HttpRequestMethod = {};",
+                    loader: "js",
+                }));
+            },
+        },
+    ],
+});
+
+if (isWatch) {
+    await ctx.watch();
+    console.log("Watching for changes...");
+} else {
+    await ctx.rebuild();
+    await ctx.dispose();
+}
+```
+
+Добавьте скрипты сборки в **`package.json`**:
 
 ```json
 {
     "scripts": {
-        "build": "esbuild src/main.ts --bundle --format=esm --outfile=scripts/main.js --external:@minecraft/server --external:@minecraft/server-ui --external:@minecraft/server-net",
-        "watch": "npm run build -- --watch"
+        "build": "node build.mjs",
+        "watch": "node build.mjs --watch"
     }
 }
 ```
+
+*(Если вы используете `RemoteHttpDriver` на BDS, уберите плагин `stub-server-net` и добавьте `"@minecraft/server-net"` в массив `external`).*
 
 ## Точка входа (`src/main.ts`)
 
